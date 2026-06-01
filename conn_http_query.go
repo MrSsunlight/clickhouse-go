@@ -86,7 +86,7 @@ func (h *httpConnect) query(ctx context.Context, release func(*connect, error), 
 		bufferSize = options.blockBufferSize
 	}
 	var (
-		errCh  = make(chan error)
+		errCh  = make(chan error, 1) // buffered，ctx 取消时能写入并退出
 		stream = make(chan *proto.Block, bufferSize)
 	)
 	go func() {
@@ -101,8 +101,9 @@ func (h *httpConnect) query(ctx context.Context, release func(*connect, error), 
 			}
 			select {
 			case <-ctx.Done():
-				errCh <- ctx.Err()
-				break
+			        errCh <- ctx.Err()
+                                res.Body.Close()      // 主动关 body 让 readData 失败
+                                return                // 直接退出 goroutine
 			case stream <- block:
 			}
 		}
